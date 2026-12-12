@@ -8,8 +8,6 @@ Authors: Seraphina Korompis, Sarab Sethi, Sam Orchard
 
 Imperial College London
 
-Code archive: ...
-
 
 ## Overview
 
