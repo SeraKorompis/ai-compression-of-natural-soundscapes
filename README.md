@@ -83,8 +83,8 @@ This project was developed and run on the Imperial College London CX3 HPC cluste
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/SeraKorompis/neural-codecs-for-pam.git
-cd neural-codecs-for-pam
+git clone https://github.com/SeraKorompis/ai-compression-of-natural-soundscapes.git
+cd ai-compression-of-natural-soundscapes
 ```
 
 ### 2. Create conda environments
