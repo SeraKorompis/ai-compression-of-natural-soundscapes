@@ -1,4 +1,4 @@
-# Neural Audio Codecs for Passive Acoustic Monitoring
+# AI compression of natural soundscapes
 
 Code for the manuscript:
 
@@ -54,12 +54,10 @@ Three bioacoustic datasets are evaluated:
 │       │   └── jobs/                     # Run and submit scripts
 │       ├── transfer_learned/             # Stages 2, 3 and 5: transfer-learned classifiers
 │       │   ├── extract_birdnet_embeddings.py  # Embedding extraction
-│       │   ├── embeddings/               # Per-dataset extraction wrappers
 │       │   ├── create_temporal_split.py  # Temporal train/test splits
 │       │   ├── train_classifier.py       # Train classifiers
 │       │   ├── evaluate_classifier.py    # Evaluate classifiers
-│       │   ├── merge_northeastern.py     # Merge Northeastern results
-│       │   ├── run_transfer_learned.sh   # Train and evaluate for one dataset
+│       │   ├── merge_northeastern.py     # Merge per-condition Northeastern results into one CSV
 │       │   └── jobs/                     # Embedding extraction job scripts
 │       ├── analysis/                     # Numbers quoted in the paper text
 │       │   ├── birdnet_text_numbers.py
@@ -67,7 +65,8 @@ Three bioacoustic datasets are evaluated:
 │       └── figures/                      # Stage 6: downstream performance figures
 │           ├── additional/               # Figures not in the paper
 │           └── jobs/                     # Job script for running a figure on HPC
-│
+|
+├── make_paper_figures.sh                 # Stage 6: regenerate all paper figures
 ├── config.yaml.example                   # Example configuration file
 ├── requirements-codec.txt                # Codec environment (top-level packages)
 ├── requirements-codec-lock.txt           # Codec environment (pinned versions)
@@ -211,11 +210,16 @@ The pipeline has six stages. Each stage reads the output of the earlier ones it 
 | 5. Transfer-learned | Train and evaluate classifiers on the embeddings | 1, 2, 3 | codec |
 | 6. Figures | Make the paper figures | 4, 5 | codec |
 
-All paths come from `config.yaml`. Scripts run with plain `bash` or `python`. On a PBS
-cluster the same scripts can be submitted with `qsub`. The job scripts assume
-`$HOME/miniforge3`, so edit them for other clusters.
+All paths come from `config.yaml`. 
+
+Each stage can be run in two ways:
+
+- **Without a scheduler:** run `.py` scripts with `python` and `.sh` scripts with `bash`.
+- **On a PBS cluster:** the scripts in the `jobs/` folders have `#PBS` headers and can be submitted with `qsub`. The job scripts assume `$HOME/miniforge3`, so edit them for other clusters.
 
 ### 1. Compress audio and evaluate reconstruction quality
+
+**Without a scheduler:**
 
 ```bash
 python scripts/reconstruction/run_benchmark.py \
@@ -224,46 +228,72 @@ python scripts/reconstruction/run_benchmark.py \
 
 Run once per dataset, codec and bitrate. Datasets: `anuraset`, `northeastern_birds`,
 `lemur_s4a`, `lemur_swift1`, `lemur_swift2`. Codecs and bitrates: `encodec` (1.5, 3.0,
-6.0, 12.0, 24.0), `dac` (2, 3, 6, 9), `mp3` (8, 16, 24), `opus` (8, 14, 24). Use
-`--device cpu` for MP3 and Opus. `--mode test` uses a 3-file subset (see
+6.0, 12.0, 24.0), `dac` (2, 3, 6, 9), `mp3` (8, 16, 24), `opus` (8, 14, 24). 
+
+For dac, --bitrates takes the number of codebooks (2, 3, 6 or 9), which correspond to 1.78, 2.67, 5.33 and 8.0 kbps. Use `--device cpu` for MP3 and Opus. `--mode test` uses a 3-file subset (see
 [Testing without touching real results](#testing-without-touching-real-results)).
 
-On a PBS cluster, `bash scripts/reconstruction/jobs/submit_benchmarks.sh` submits all 75
-combinations (`DRY_RUN=1` prints the commands). It assumes an L40S GPU.
-
-Then merge, aggregate and plot:
+**On a PBS cluster:**
 
 ```bash
+bash scripts/reconstruction/jobs/submit_benchmarks.sh
+```
+
+This submits one independent job per dataset, codec and bitrate (75 in total) and assumes an L40S GPU.
+
+**Then, in both cases,** merge, aggregate and plot:
+
+```bash
+# Merge per-run metrics.csv files into reconstruction_quality/metrics_merged.csv
 python scripts/reconstruction/merge_metrics.py --mode full
+
+# Aggregate reconstruction metrics (SI-SNR, STFT distance) into reonstruction_quality/reconstruction_metrics_agg.csv
 python scripts/reconstruction/compute_recon_metrics_agg.py
-python scripts/reconstruction/compute_recon_metrics_rtf_agg.py
-python scripts/reconstruction/figures/plot_metrics_vs_bitrate.py
+
+# Aggregate real-time factors (RTF) into reconstruction_quality/processing_time_rtf_agg.csv
+python scripts/reconstruction/compute_recon_metrics_rtf_agg.py  
+
+# Plot SI-SNR and STFT distance against bitrate (additional figure, not in the paper)
+python scripts/reconstruction/figures/plot_metrics_vs_bitrate.py  
 ```
 
 ### 2. Extract BirdNET embeddings
+
+**Without a scheduler:**
 
 ```bash
 python scripts/downstream/transfer_learned/extract_birdnet_embeddings.py \
     --dataset northeastern
 ```
 
-Run once per dataset (`anuraset`, `lemur`, `northeastern`). Embeddings are written to
+Run once per dataset (`anuraset`, `lemur`, `northeastern`). 
+
+**On a PBS cluster:**
+
+```bash
+bash scripts/downstream/transfer_learned/jobs/submit_extract_embeddings.sh
+```
+
+This submits one job per dataset, split, codec and bitrate. 
+
+**In both cases,** embeddings are written to
 `results/downstream/transfer_learned/embeddings/<dataset>/`.
 
 ### 3. Create temporal splits (Northeastern and Lemur)
 
 ```bash
-python scripts/downstream/transfer_learned/create_temporal_split.py  # TODO: check arguments
+python scripts/downstream/transfer_learned/create_temporal_split.py --dataset northeastern
+python scripts/downstream/transfer_learned/create_temporal_split.py --dataset lemur
 ```
 
-AnuraSet uses its own split and needs no separate step.
+Pre-processed AnuraSet uses its own split and needs no extra split step.
 
 ### 4. Pre-trained BirdNET evaluation
 
 Detection must finish before evaluation starts. The scripts activate `conda-birdnet-env`
 from `$HOME/miniforge3`; set `CONDA_ENV=<name>` to use a different environment.
 
-**Without a scheduler**, run the job scripts directly from the repository root:
+**Without a scheduler:**, run the job scripts directly from the repository root:
 
 ```bash
 bash scripts/downstream/pretrained/birdnet/jobs/run_birdnet_detection.sh
@@ -303,9 +333,19 @@ Detections are written to `results/downstream/pretrained/birdnet/raw/` and the m
 
 ### 5. Transfer-learned classifiers
 
+**Without a scheduler:** 
+
 ```bash
 bash scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh <anuraset|lemur|northeastern>
 ```
+**On a PBS cluster:**
+
+```bash
+qsub -v DATASET=<anuraset|lemur|northeastern> -l walltime=HH:MM:SS \
+    scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh
+```
+
+Northeastern takes the longest, so give it a longer walltime.
 
 For every condition this trains and evaluates the classifier under two scenarios:
 
@@ -313,7 +353,11 @@ For every condition this trains and evaluates the classifier under two scenarios
 - `on_compressed`: trained and tested on the same compressed audio.
 
 The script refuses to run if results for that dataset already exist, so it never
-overwrites or duplicates them. Northeastern takes the longest, so submit it as a job.
+overwrites or duplicates them. 
+
+For Northeastern evaluation, each condition's results are first written to its own file in
+`raw/per_condition/`, so that conditions can be evaluated in parallel without writing to the
+same CSV. The script merges them into `macro_metrics.csv` and `per_species.csv` at the end.
 
 To run a single condition, call the underlying scripts directly:
 
