@@ -97,7 +97,7 @@ Two environments are used:
 | `conda-birdnet-env` | 3.11 | BirdNET embedding extraction, pre-trained BirdNET detection and evaluation |
 
 The job scripts activate these names by default. If you use other names, set
-`CONDA_ENV=<name>` when running the BirdNET scripts.
+`CONDA_ENV=<name>` when running the BirdNET and transfer-learned scripts.
 
 #### Codec environment
 
@@ -230,7 +230,9 @@ Run once per dataset, codec and bitrate. Datasets: `anuraset`, `northeastern_bir
 `lemur_s4a`, `lemur_swift1`, `lemur_swift2`. Codecs and bitrates: `encodec` (1.5, 3.0,
 6.0, 12.0, 24.0), `dac` (2, 3, 6, 9), `mp3` (8, 16, 24), `opus` (8, 14, 24). 
 
-For dac, --bitrates takes the number of codebooks (2, 3, 6 or 9), which correspond to 1.78, 2.67, 5.33 and 8.0 kbps. Use `--device cpu` for MP3 and Opus. `--mode test` uses a 3-file subset (see
+For DAC, `--bitrates` takes the number of codebooks (2, 3, 6 or 9), which correspond to 1.78, 2.67, 5.33 and 8.0 kbps. 
+
+Use `--device cpu` for MP3 and Opus. `--mode test` uses a 3-file subset (see
 [Testing without touching real results](#testing-without-touching-real-results)).
 
 **On a PBS cluster:**
@@ -247,7 +249,7 @@ This submits one independent job per dataset, codec and bitrate (75 in total) an
 # Merge per-run metrics.csv files into reconstruction_quality/metrics_merged.csv
 python scripts/reconstruction/merge_metrics.py --mode full
 
-# Aggregate reconstruction metrics (SI-SNR, STFT distance) into reonstruction_quality/reconstruction_metrics_agg.csv
+# Aggregate reconstruction metrics (SI-SNR, STFT distance) into reconstruction_quality/reconstruction_metrics_agg.csv
 python scripts/reconstruction/compute_recon_metrics_agg.py
 
 # Aggregate real-time factors (RTF) into reconstruction_quality/processing_time_rtf_agg.csv
@@ -263,10 +265,15 @@ python scripts/reconstruction/figures/plot_metrics_vs_bitrate.py
 
 ```bash
 python scripts/downstream/transfer_learned/extract_birdnet_embeddings.py \
-    --dataset northeastern
+    --dataset northeastern --split all --source original
+python scripts/downstream/transfer_learned/extract_birdnet_embeddings.py \
+    --dataset northeastern --split all --source encodec --bitrate 6.0
 ```
 
-Run once per dataset (`anuraset`, `lemur`, `northeastern`). 
+Run once per dataset, split, source and bitrate. Datasets: `anuraset`, `lemur`,
+`northeastern`. Sources: `original`, `encodec`, `dac`, `mp3`, `opus`. `--bitrate` is not
+needed for `original`. For DAC it is the number of codebooks. `--split all` extracts every
+file and is available for Northeastern and Lemur only.
 
 **On a PBS cluster:**
 
@@ -290,10 +297,9 @@ Pre-processed AnuraSet uses its own split and needs no extra split step.
 
 ### 4. Pre-trained BirdNET evaluation
 
-Detection must finish before evaluation starts. The scripts activate `conda-birdnet-env`
-from `$HOME/miniforge3`; set `CONDA_ENV=<name>` to use a different environment.
+Detection must finish before evaluation starts.
 
-**Without a scheduler:**, run the job scripts directly from the repository root:
+**Without a scheduler:**
 
 ```bash
 bash scripts/downstream/pretrained/birdnet/jobs/run_birdnet_detection.sh
@@ -309,7 +315,7 @@ CODECS="original mp3" BITRATES=8 bash scripts/downstream/pretrained/birdnet/jobs
 
 Do not run detection jobs at the same time, because they write to the same file.
 
-**On a PBS cluster** (run from the repository root):
+**On a PBS cluster:**
 
 ```bash
 bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_detection.sh
@@ -338,6 +344,7 @@ Detections are written to `results/downstream/pretrained/birdnet/raw/` and the m
 ```bash
 bash scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh <anuraset|lemur|northeastern>
 ```
+
 **On a PBS cluster:**
 
 ```bash
@@ -396,14 +403,7 @@ PAM_CONFIG=config.test.yaml python scripts/reconstruction/run_benchmark.py \
 original audio and MP3 at 8 kbps (detection on 3 files). Submit evaluation after
 detection has finished.
 
-With PBS cluster:
-
-```bash
-QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_detection.sh
-QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_evaluation.sh
-```
-
-Without a scheduler, run the job scripts directly with the same settings:
+**Without a scheduler:**
 
 ```bash
 export PAM_CONFIG=config.test.yaml
@@ -412,6 +412,14 @@ CODECS="original mp3" BITRATES=8 bash scripts/downstream/pretrained/birdnet/jobs
 ```
 
 `N_FILES` limits detection to the first 3 files and refuses to run without `PAM_CONFIG`.
+
+**With PBS cluster:**
+
+```bash
+QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_detection.sh
+QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_evaluation.sh
+```
+
 
 **Stage 5 (transfer-learned):** `QUICK=1` runs two conditions (EnCodec 6.0 and DAC 9).
 Link the real embeddings folder into the scratch folder first, because this stage reads
