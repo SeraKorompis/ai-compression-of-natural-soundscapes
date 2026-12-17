@@ -2,6 +2,9 @@
 """
 scripts/downstream/figures/plot_auc_scatter_all.py
 Per-species ROC-AUC: original vs compressed audio scatter plots.
+Used by plot_pretrained_figure.py and plot_fine_tuned_on_og_auc.py to generate 
+panels (b) and (c) of the pre-trained BirdNET figure, and panels (b) and (c) of the fine-tuned on original figure.
+
 MEE/BES Publication format:
   - Roman numerals (i-x) next to highlighted dots with direct leader arrows
   - Complete species names + Delta-AUC listed in a key box
@@ -36,7 +39,7 @@ BIRDNET_RES_DIR      = RESULTS_DIR / 'downstream' / 'pretrained' / 'birdnet'
 ANURA_RES_DIR        = RESULTS_DIR / 'downstream' / 'transfer_learned' / 'on_original' / 'anuraset'
 ANURA_EMB_DIR        = RESULTS_DIR / 'downstream' / 'transfer_learned' / 'embeddings' / 'anuraset'
 NORTHEASTERN_RES_DIR = RESULTS_DIR / 'downstream' / 'transfer_learned' / 'on_original' / 'northeastern'
-FIGS_BASE_DIR        = Path(PATHS['figures_dir']) / 'downstream'
+FIGS_BASE_DIR        = Path(PATHS['figures_dir']) / 'downstream' / 'transfer_learned'
 
 # ---------------------------------------------------------------------------
 # CONFIGS
@@ -340,13 +343,13 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if args.dataset == 'birdnet':
-        csv_file           = BIRDNET_RES_DIR / 'per_species_ovr.csv'
-        macro_metrics_path = BIRDNET_RES_DIR / 'macro_metrics_ovr.csv'
+        csv_file           = BIRDNET_RES_DIR / 'per_species.csv'
+        macro_metrics_path = BIRDNET_RES_DIR / 'macro_metrics.csv'
         auc_min            = 0.50
         auc_max            = 1.01
     elif args.dataset == 'northeastern':
-        csv_file           = NORTHEASTERN_RES_DIR / 'per_species_ovr.csv'
-        macro_metrics_path = NORTHEASTERN_RES_DIR / 'macro_metrics_ovr.csv'
+        csv_file           = NORTHEASTERN_RES_DIR / 'per_species.csv'
+        macro_metrics_path = NORTHEASTERN_RES_DIR / 'macro_metrics.csv'
         auc_min            = 0.50
         auc_max            = 1.01
     else:  # anuraset

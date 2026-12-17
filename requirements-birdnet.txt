@@ -1,0 +1,14 @@
+# BirdNET environment (Python 3.11).
+# Used by scripts/downstream/pretrained/birdnet and scripts/downstream/transfer_learned.
+# Install with: pip install -r requirements-birdnet.txt
+birdnet==0.2.16
+joblib==1.6.0
+librosa==0.11.0
+numpy==1.26.4
+pandas==3.0.6
+PyYAML==6.0.3
+scikit-learn==1.9.1
+scipy==1.17.1
+soundfile==0.14.0
+tensorflow==2.15.1
+tqdm==4.70.1

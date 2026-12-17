@@ -22,3 +22,9 @@ Thumbs.db
 # Logs
 *.log
 logs/
+__pycache__/
+*.pyc
+*.bak
+figure.o*
+figure.e*
+logs/

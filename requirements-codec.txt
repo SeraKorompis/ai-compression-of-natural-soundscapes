@@ -1,0 +1,19 @@
+# Codec environment (Python 3.13). Install with: pip install -r requirements-codec.txt
+# ffmpeg and libopus are not pip packages. Install them first with conda:
+#   conda install -c conda-forge "ffmpeg=8.0.0=gpl*" libopus=1.6.1
+adjustText==1.4.0
+descript-audio-codec==1.0.0
+encodec==0.1.1
+joblib==1.6.0
+librosa==0.11.0
+matplotlib==3.11.2
+numpy==2.5.4
+pandas==3.1.0
+pydub==0.25.1
+PyYAML==6.0.3
+scikit-learn==1.9.1
+scipy==1.18.1
+soundfile==0.14.0
+torch==2.12.0
+torchaudio==2.11.0
+tqdm==4.70.1

@@ -1,12 +1,12 @@
-# Neural Audio Codecs for Passive Acoustic Monitoring
+# AI compression of natural soundscapes
 
-Code for the MSc AI Applications and Innovation dissertation:
+Code for the manuscript:
 
-**"AI Compression of Natural Soundscapes for Large-Scale Biodiversity Monitoring"**
+**"AI compression of natural soundscapes while preserving species detectability"**
 
-Seraphina Korompis | Imperial College London | September 2026
-Supervisor: Sarab Sethi, Co-supervisor: Sam Orchard
+Authors: Seraphina Korompis, Sarab Sethi, Sam Orchard
 
+Imperial College London
 
 
 ## Overview
@@ -21,34 +21,58 @@ The pipeline assesses:
 
 Three bioacoustic datasets are evaluated:
 - **AnuraSet:** tropical anurans, Brazil
-- **Northeastern US Soundscapes:**  temperate birds, Ithaca NY, USA
-- **Black-and-White Ruffed Lemur:**  tropical rainforest, Madagascar
+- **Northeastern Birds:**  temperate birds, Ithaca NY, USA
+- **Lemur:**  tropical rainforest, Madagascar
 
 
 ## Repository Structure
 ```
-├── src/ # Core reusable library modules
-│ ├── compress.py # Codec compression pipeline
-│ ├── evaluate.py # Reconstruction quality metrics
-│ ├── codec_embeddings.py # BirdNET embedding extraction
-│ ├── birdnet_eval.py # Pre-trained BirdNET evaluation
-│ ├── figures.py # Figure generation utilities
-│ └── utils.py # Shared utilities
+├── src/                                  # Core reusable library modules
+│   ├── compress.py                       # Codec compression pipeline
+│   ├── evaluate.py                       # Reconstruction quality metrics
+│   ├── codec_embeddings.py               # Saves discrete codec tokens (DAC, EnCodec)
+│   ├── birdnet_eval.py                   # Pre-trained BirdNET evaluation
+│   ├── figures.py                        # Figure generation utilities
+│   ├── config.py                         # Loads config.yaml (or the file in PAM_CONFIG)
+│   └── utils.py                          # Shared utilities
 │
 ├── scripts/
-│ ├── reconstruction/ # Reconstruction quality evaluation
-│ │ ├── run_benchmark.py # Run compression and evaluation for all datasets
-│ │ ├── compress_anuraset_preprocessed.py # Separate running script without evaluation to obtained compressed data for transfer learned AnuraSet classifiers
-│ │ ├── evaluate_recon_at_native_sr.py 
-│ │ ├── compute_recon_metrics_rtf_agg.py # Computes RTF and reconstruction metrics
-│ │ └── figures/ # Reconstruction quality figures
-│ │
-│ └── downstream/ # Downstream classification evaluation
-│   ├── pretrained/ # Pre-trained BirdNET evaluation
-│   ├── transfer_learned/ # Transfer-learned classifier pipeline
-│   └── figures/ # Downstream performance figures
-│
-├── config.yaml.example # Example configuration file
+│   ├── reconstruction/                   # Stage 1: reconstruction and quality metrics
+│   │   ├── run_benchmark.py              # Run compression and evaluation for all datasets: Northeastern Birds, Lemur, AnuraSet (raw)
+│   │   ├── compress_anuraset_preprocessed.py  # Compression without evaluation, to obtain
+│   │   │                                 #   compressed AnuraSet (pre-processed) data for transfer-learned classifiers
+│   │   ├── merge_metrics.py              # Merge per-run metric files
+│   │   ├── compute_recon_metrics_agg.py  # Aggregate reconstruction metrics (SI-SNR, STFT)
+│   │   ├── compute_recon_metrics_rtf_agg.py  # Aggregate RTF metrics
+│   │   ├── jobs/                         # PBS job and submit scripts
+│   │   └── figures/                      # Reconstruction quality figures
+│   │
+│   └── downstream/                       # Downstream classification evaluation
+│       ├── pretrained/birdnet/           # Stage 4: pre-trained BirdNET
+│       │   ├── run_birdnet_detection.py  # Detection on original and reconstructed audio
+│       │   ├── evaluate_birdnet.py       # Metrics from detections
+│       │   └── jobs/                     # Run and submit scripts
+│       ├── transfer_learned/             # Stages 2, 3 and 5: transfer-learned classifiers
+│       │   ├── extract_birdnet_embeddings.py  # Embedding extraction
+│       │   ├── create_temporal_split.py  # Temporal train/test splits
+│       │   ├── train_classifier.py       # Train classifiers
+│       │   ├── evaluate_classifier.py    # Evaluate classifiers
+│       │   ├── merge_northeastern.py     # Merge per-condition Northeastern results into one CSV
+│       │   └── jobs/                     # Embedding extraction job scripts
+│       ├── analysis/                     # Numbers quoted in the paper text
+│       │   ├── birdnet_text_numbers.py
+│       │   └── confidence_shift_numbers.py
+│       └── figures/                      # Stage 6: downstream performance figures
+│           ├── additional/               # Figures not in the paper
+│           └── jobs/                     # Job script for running a figure on HPC
+|
+├── make_paper_figures.sh                 # Stage 6: regenerate all paper figures
+├── config.yaml.example                   # Example configuration file
+├── requirements-codec.txt                # Codec environment (top-level packages)
+├── requirements-codec-lock.txt           # Codec environment (pinned versions)
+├── requirements-birdnet.txt              # BirdNET environment (top-level packages)
+├── requirements-birdnet-lock.txt         # BirdNET environment (pinned versions)
+├── LICENSE
 └── README.md
 ```
 
@@ -59,37 +83,55 @@ This project was developed and run on the Imperial College London CX3 HPC cluste
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/SeraKorompis/neural-codecs-for-pam.git
-cd neural-codecs-for-pam
+git clone https://github.com/SeraKorompis/ai-compression-of-natural-soundscapes.git
+cd ai-compression-of-natural-soundscapes
 ```
 
 ### 2. Create conda environments
 
-Two conda environments are used:
+Two environments are used:
 
-### 2. Create conda environments
+| Environment | Python | Used for |
+|---|---|---|
+| `conda-codec-env` | 3.13 | Compression, reconstruction metrics, transfer-learned classifiers, figures |
+| `conda-birdnet-env` | 3.11 | BirdNET embedding extraction, pre-trained BirdNET detection and evaluation |
 
-The recommended approach uses the provided environment files which 
-capture the exact package versions used in this study:
+The job scripts activate these names by default. If you use other names, set
+`CONDA_ENV=<name>` when running the BirdNET and transfer-learned scripts.
+
+#### Codec environment
+
+ffmpeg and libopus are not pip packages, so install them with conda first:
 
 ```bash
-conda env create -f environment-codec.yml
-conda env create -f environment-birdnet.yml
-```
-
-Alternatively, create the environments manually:
-
-```bash
-# For codec compression and reconstruction evaluation
-conda create -n conda-codec-env python=3.10
+conda create -y -n conda-codec-env python=3.13
 conda activate conda-codec-env
-pip install encodec descript-audio-codec pydub soundfile librosa torch torchaudio
-
-# For BirdNET embedding extraction and classifier training
-conda create -n conda-birdnet-env python=3.10
-conda activate conda-birdnet-env
-pip install birdnetlib soundfile librosa scikit-learn pandas numpy
+conda install -y -c conda-forge "ffmpeg=8.0.0=gpl*" libopus=1.6.1
+pip install -r requirements-codec.txt
 ```
+
+#### BirdNET environment
+
+```bash
+conda create -y -n conda-birdnet-env python=3.11
+conda activate conda-birdnet-env
+pip install -r requirements-birdnet.txt
+```
+
+#### Exact environments (optional)
+
+`requirements-codec.txt` and `requirements-birdnet.txt` list the packages the code
+imports, at the versions used in this study. For the full set of packages (including
+dependencies) as frozen from the working environments, install from the lock files
+instead:
+
+```bash
+pip install -r requirements-codec-lock.txt
+pip install -r requirements-birdnet-lock.txt
+```
+
+The lock files were frozen on Linux with an NVIDIA GPU stack (CUDA 13), so they only
+install on a similar system. On other systems use the two requirements files above.
 
 ### 3. Configure paths
 
@@ -111,13 +153,26 @@ paths:
 
 ## Datasets
 
-The following datasets are required and must be obtained separately:
+The datasets are not included in this repository. Download them from the sources below
+(each keeps its own licence) and cite the original authors if you use them.
 
-| Dataset | Source |
-|---------|--------|
-| AnuraSet | [Zenodo](https://zenodo.org/records/8342596) |
-| Northeastern US Soundscapes | [Zenodo](https://zenodo.org/records/7018484) |
-| Black-and-White Ruffed Lemur | [Zenodo](https://zenodo.org/records/6331594) |
+| Dataset | Source | Cite | Licence |
+|---------|--------|------|---------|
+| AnuraSet | [Zenodo](https://zenodo.org/records/8342596) | Cañas et al. (2023) | [CC BY 1.0](https://creativecommons.org/licenses/by/1.0/) |
+| Northeastern Birds | [Zenodo](https://zenodo.org/records/7079380) | Kahl et al. (2022) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Lemur | [Zenodo](https://zenodo.org/records/6331594) | Batist et al. (2022) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+
+**References**
+
+- Cañas, J. S. et al. (2023). AnuraSet: A dataset for benchmarking Neotropical anuran calls
+  identification in passive acoustic monitoring. [Dataset]. Zenodo. 
+  https://doi.org/10.5281/zenodo.8342596
+- Kahl, S., Charif, R., Klinck, H. (2022). A collection of fully-annotated soundscape
+  recordings from the Northeastern United States (Version 2) [Dataset]. Zenodo.
+  https://doi.org/10.5281/zenodo.7079380
+- Batist, C. H., Randriamanantena, F., Razafindraibe, M. N., Baden, A., Dufourq, E. (2022).
+  Black-and-white ruffed lemur (*Varecia variegata*) calls for passive acoustic monitoring [Dataset]. Zenodo.
+  https://doi.org/10.5281/zenodo.6331594
 
 Once downloaded, datasets should be organised as follows:
 
@@ -144,45 +199,250 @@ source_dir/
 
 ## Usage
 
+The pipeline has six stages. Each stage reads the output of the earlier ones it needs.
+
+| Stage | What it does | Needs | Environment |
+|---|---|---|---|
+| 1. Reconstruct | Compress and reconstruct audio, compute reconstruction metrics | none | codec |
+| 2. Embeddings | Extract BirdNET embeddings | 1 | BirdNET |
+| 3. Splits | Create temporal train/test splits (Northeastern, Lemur) | 2 | BirdNET |
+| 4. Pre-trained BirdNET | Detect species with pre-trained BirdNET on Northeastern Birds and evaluate | 1, 2, 3 (Northeastern only) | BirdNET |
+| 5. Transfer-learned | Train and evaluate classifiers on the embeddings | 1, 2, (and 3 for Northeastern & Lemur) | codec |
+| 6. Figures | Make the paper figures | 4, 5 | codec |
+
+All paths come from `config.yaml`. 
+
+Pre-trained BirdNET is evaluated on Northeastern Birds only, using the same temporal test split as the transfer-learned classifiers, so stages 2 and 3 must be run first.
+
+Each stage can be run in two ways:
+
+- **Without a scheduler:** run `.py` scripts with `python` and `.sh` scripts with `bash`.
+- **On a PBS cluster:** the scripts in the `jobs/` folders have `#PBS` headers and can be submitted with `qsub`. The job scripts assume `$HOME/miniforge3`, so edit them for other clusters.
+
 ### 1. Compress audio and evaluate reconstruction quality
+
+**Without a scheduler:**
 
 ```bash
 python scripts/reconstruction/run_benchmark.py \
-    --dataset anuraset --codec encodec --bitrate 24.0
+    --dataset anuraset --codec encodec --bitrates 24.0 --device cuda --mode full
+```
+
+Run once per dataset, codec and bitrate. Datasets: `anuraset`, `northeastern_birds`,
+`lemur_s4a`, `lemur_swift1`, `lemur_swift2`. Codecs and bitrates: `encodec` (1.5, 3.0,
+6.0, 12.0, 24.0), `dac` (2, 3, 6, 9), `mp3` (8, 16, 24), `opus` (8, 14, 24). 
+
+For DAC, `--bitrates` takes the number of codebooks (2, 3, 6 or 9), which correspond to 1.78, 2.67, 5.33 and 8.0 kbps. 
+
+Use `--device cpu` for MP3 and Opus. `--mode test` uses a 3-file subset (see
+[Testing without touching real results](#testing-without-touching-real-results)).
+
+**On a PBS cluster:**
+
+```bash
+bash scripts/reconstruction/jobs/submit_benchmarks.sh
+```
+
+This submits one independent job per dataset, codec and bitrate (75 in total) and assumes an L40S GPU.
+
+**Then, in both cases,** merge, aggregate and plot:
+
+```bash
+# Merge per-run metrics.csv files into reconstruction_quality/metrics_merged.csv
+python scripts/reconstruction/merge_metrics.py --mode full
+
+# Aggregate reconstruction metrics (SI-SNR, STFT distance) into reconstruction_quality/reconstruction_metrics_agg.csv
+python scripts/reconstruction/compute_recon_metrics_agg.py
+
+# Aggregate real-time factors (RTF) into reconstruction_quality/processing_time_rtf_agg.csv
+python scripts/reconstruction/compute_recon_metrics_rtf_agg.py  
+
+# Plot SI-SNR and STFT distance against bitrate (additional figure, not in the paper)
+python scripts/reconstruction/figures/plot_metrics_vs_bitrate.py  
 ```
 
 ### 2. Extract BirdNET embeddings
 
+**Without a scheduler:**
+
 ```bash
 python scripts/downstream/transfer_learned/extract_birdnet_embeddings.py \
-    --dataset northeastern
+    --dataset northeastern --split all --source original
+python scripts/downstream/transfer_learned/extract_birdnet_embeddings.py \
+    --dataset northeastern --split all --source encodec --bitrate 6.0
 ```
 
-### 3. Train transfer-learned classifier
+Run once per dataset, split, source and bitrate. Datasets: `anuraset`, `lemur`,
+`northeastern`. Sources: `original`, `encodec`, `dac`, `mp3`, `opus`. `--bitrate` is not
+needed for `original`. For DAC it is the number of codebooks. `--split all` extracts every
+file and is available for Northeastern and Lemur only.
+
+**On a PBS cluster:**
+
+```bash
+bash scripts/downstream/transfer_learned/jobs/submit_extract_embeddings.sh
+```
+
+This submits one job per dataset, split, codec and bitrate. 
+
+**In both cases,** embeddings are written to
+`results/downstream/transfer_learned/embeddings/<dataset>/`.
+
+### 3. Create temporal splits (Northeastern and Lemur)
+
+```bash
+python scripts/downstream/transfer_learned/create_temporal_split.py --dataset northeastern
+python scripts/downstream/transfer_learned/create_temporal_split.py --dataset lemur
+```
+
+Pre-processed AnuraSet uses its own split and needs no extra split step.
+
+### 4. Pre-trained BirdNET evaluation
+
+Detection must finish before evaluation starts.
+
+**Without a scheduler:**
+
+```bash
+bash scripts/downstream/pretrained/birdnet/jobs/run_birdnet_detection.sh
+bash scripts/downstream/pretrained/birdnet/jobs/run_birdnet_evaluation.sh
+```
+
+A full run takes a long time on one machine. To run a single condition:
+
+```bash
+CODECS=mp3 BITRATES=8 bash scripts/downstream/pretrained/birdnet/jobs/run_birdnet_detection.sh
+CODECS="original mp3" BITRATES=8 bash scripts/downstream/pretrained/birdnet/jobs/run_birdnet_evaluation.sh
+```
+
+Do not run detection jobs at the same time, because they write to the same file.
+
+**On a PBS cluster:**
+
+```bash
+bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_detection.sh
+```
+
+This submits 16 chained jobs (the original audio, then each codec and bitrate). Each job
+starts only after the previous one succeeds, because they append to the same file. If the
+chain fails, submit it again and it resumes where it stopped. When the last job has
+finished (`qstat`), submit evaluation:
+
+```bash
+bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_evaluation.sh
+```
+
+To limit a run, set `CODECS` (space-separated), for example
+`CODECS="mp3 opus" bash .../submit_birdnet_detection.sh`. The evaluation script also
+accepts `BITRATES=8`. `DRY_RUN=1` prints the `qsub` commands without submitting.
+
+Detections are written to `results/downstream/pretrained/birdnet/raw/` and the metrics
+(`macro_metrics.csv`, `per_species.csv`) to `results/downstream/pretrained/birdnet/`.
+
+### 5. Transfer-learned classifiers
+
+**Without a scheduler:** 
+
+```bash
+bash scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh <anuraset|lemur|northeastern>
+```
+
+**On a PBS cluster:**
+
+```bash
+qsub -v DATASET=<anuraset|lemur|northeastern> -l walltime=HH:MM:SS \
+    scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh
+```
+
+Northeastern takes the longest, so give it a longer walltime.
+
+For every condition this trains and evaluates the classifier under two scenarios:
+
+- `on_original`: trained on original audio, tested on compressed audio.
+- `on_compressed`: trained and tested on the same compressed audio.
+
+The script refuses to run if results for that dataset already exist, so it never
+overwrites or duplicates them. 
+
+For Northeastern evaluation, each condition's results are first written to its own file in `raw/per_condition/`, so that conditions can be evaluated in parallel without writing to the same CSV. The script merges them into `macro_metrics.csv` and `per_species.csv` at the end. AnuraSet and Lemur results are appended directly, so they need no merge step.
+
+Example calls to run evaluation a single condition (codec, bitrate combination):
 
 ```bash
 # Train on original audio
 python scripts/downstream/transfer_learned/train_classifier.py \
-    --dataset anuraset
+    --dataset anuraset --train_source original
 
-# Train on compressed audio 
+# Test the classifier trained on original audio, on EnCodec 24 kbps audio
+python scripts/downstream/transfer_learned/evaluate_classifier.py \
+    --dataset anuraset --source encodec --bitrate 24.0 \
+    --train_source original
+
+# Train on EnCodec 24 kbps audio
 python scripts/downstream/transfer_learned/train_classifier.py \
     --dataset anuraset --train_source encodec --train_bitrate 24.0
 
-# Northeastern US Soundscapes 
-python scripts/downstream/transfer_learned/train_classifier.py \
-    --dataset northeastern_ovr --train_source original
-```
-### 4. Evaluate classifier
-
-```bash
+# Test the classifier trained above on EnCodec 24 kbps audio
 python scripts/downstream/transfer_learned/evaluate_classifier.py \
-    --dataset anuraset --source encodec --bitrate 24.0
+    --dataset anuraset --source encodec --bitrate 24.0 \
+    --train_source encodec --train_bitrate 24.0
 ```
 
-### 5. Generate figures
+Results are written to `results/downstream/transfer_learned/{on_original,on_compressed}/<dataset>/`
+as `macro_metrics.csv`, `per_species.csv` (not for Lemur, which has one class), `raw/`
+(per-window scores) and `classifiers/`.
+
+### 6. Generate paper figures
 
 ```bash
-python scripts/downstream/figures/plot_violin_with_spectrograms.py \
-    --dataset anuraset
+bash make_paper_figures.sh
 ```
+
+## Testing without touching real results
+
+Copy `config.yaml` to `config.test.yaml` and point `results_dir`, `recon_dir` and
+`figures_dir` at an empty scratch folder. Keep `source_dir` as it is, since the scripts
+only read it. Then set `PAM_CONFIG=config.test.yaml` when running a stage. The QUICK=1 mode (Stage 4 and 5) runs below refuse to start without it. Stage 1 does not, so always set PAM_CONFIG there, or --mode test will write into your real recon_dir.
+
+**Stage 1 (reconstruction):** `--mode test` uses 3 files.
+
+```bash
+PAM_CONFIG=config.test.yaml python scripts/reconstruction/run_benchmark.py \
+    --dataset northeastern_birds --codec mp3 --bitrates 8 --device cpu --mode test
+```
+
+**Stage 4 (pre-trained BirdNET):** run stage 1 above first. `QUICK=1` then runs the
+original audio and MP3 at 8 kbps (detection on 3 files). Submit evaluation after
+detection has finished.
+
+**Without a scheduler:**
+
+```bash
+export PAM_CONFIG=config.test.yaml
+CODECS=mp3 BITRATES=8 N_FILES=3 bash scripts/downstream/pretrained/birdnet/jobs/run_birdnet_detection.sh
+CODECS="original mp3" BITRATES=8 bash scripts/downstream/pretrained/birdnet/jobs/run_birdnet_evaluation.sh
+```
+
+`N_FILES` limits detection to the first 3 files and refuses to run without `PAM_CONFIG`.
+
+**With PBS cluster:**
+
+```bash
+QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_detection.sh
+QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/pretrained/birdnet/jobs/submit_birdnet_evaluation.sh
+```
+
+
+**Stage 5 (transfer-learned):** `QUICK=1` runs two conditions (EnCodec 6.0 and DAC 9).
+Link the real embeddings folder into the scratch folder first, because this stage reads
+embeddings from `results_dir`. Do not run embedding extraction or
+`create_temporal_split.py` through that link, since they write into it.
+
+```bash
+QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh lemur
+```
+
+## Contact
+
+For questions or problems with the code, please open an
+[issue](https://github.com/SeraKorompis/neural-codecs-for-pam/issues) on this repository.
