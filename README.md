@@ -206,11 +206,13 @@ The pipeline has six stages. Each stage reads the output of the earlier ones it 
 | 1. Reconstruct | Compress and reconstruct audio, compute reconstruction metrics | none | codec |
 | 2. Embeddings | Extract BirdNET embeddings | 1 | BirdNET |
 | 3. Splits | Create temporal train/test splits (Northeastern, Lemur) | 2 | BirdNET |
-| 4. Pre-trained BirdNET | Detect species with pre-trained BirdNET and evaluate | 1, 2, 3 (for Northeastern only) | BirdNET |
-| 5. Transfer-learned | Train and evaluate classifiers on the embeddings | 1, 2, 3 | codec |
+| 4. Pre-trained BirdNET | Detect species with pre-trained BirdNET on Northeastern Birds and evaluate | 1, 2, 3 (Northeastern only) | BirdNET |
+| 5. Transfer-learned | Train and evaluate classifiers on the embeddings | 1, 2, (and 3 for Northeastern & Lemur) | codec |
 | 6. Figures | Make the paper figures | 4, 5 | codec |
 
 All paths come from `config.yaml`. 
+
+Pre-trained BirdNET is evaluated on Northeastern Birds only, using the same temporal test split as the transfer-learned classifiers, so stages 2 and 3 must be run first.
 
 Each stage can be run in two ways:
 
@@ -362,15 +364,25 @@ For every condition this trains and evaluates the classifier under two scenarios
 The script refuses to run if results for that dataset already exist, so it never
 overwrites or duplicates them. 
 
-For Northeastern evaluation, each condition's results are first written to its own file in
-`raw/per_condition/`, so that conditions can be evaluated in parallel without writing to the
-same CSV. The script merges them into `macro_metrics.csv` and `per_species.csv` at the end.
+For Northeastern evaluation, each condition's results are first written to its own file in `raw/per_condition/`, so that conditions can be evaluated in parallel without writing to the same CSV. The script merges them into `macro_metrics.csv` and `per_species.csv` at the end. AnuraSet and Lemur results are appended directly, so they need no merge step.
 
-To run a single condition, call the underlying scripts directly:
+Example calls to run evaluation a single condition (codec, bitrate combination):
 
 ```bash
+# Train on original audio
+python scripts/downstream/transfer_learned/train_classifier.py \
+    --dataset anuraset --train_source original
+
+# Test the classifier trained on original audio, on EnCodec 24 kbps audio
+python scripts/downstream/transfer_learned/evaluate_classifier.py \
+    --dataset anuraset --source encodec --bitrate 24.0 \
+    --train_source original
+
+# Train on EnCodec 24 kbps audio
 python scripts/downstream/transfer_learned/train_classifier.py \
     --dataset anuraset --train_source encodec --train_bitrate 24.0
+
+# Test the classifier trained above on EnCodec 24 kbps audio
 python scripts/downstream/transfer_learned/evaluate_classifier.py \
     --dataset anuraset --source encodec --bitrate 24.0 \
     --train_source encodec --train_bitrate 24.0
