@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Train and evaluate the transfer-learned classifiers for one dataset.
-# Usage:  bash run_transfer_learned.sh <anuraset|lemur|northeastern>
-# Test:   QUICK=1 PAM_CONFIG=config.test.yaml bash run_transfer_learned.sh lemur
-# As a job: qsub -v "PAM_CONFIG=config.test.yaml,QUICK=1" run_transfer_learned.sh lemur
+# Usage:  bash scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh <anuraset|lemur|northeastern>
+# Test:   QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh lemur
+# As a job: qsub -v "DATASET=lemur,PAM_CONFIG=config.test.yaml,QUICK=1" scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh
 # (qsub -l walltime=... on the command line overrides the default below)
 #PBS -N transfer_learned
 #PBS -l select=1:ncpus=4:mem=32gb
@@ -13,9 +13,9 @@ set -euo pipefail
 if [ -n "${PBS_O_WORKDIR:-}" ]; then
   cd "$PBS_O_WORKDIR"   # under qsub, run it from the repo root
   eval "$(${HOME}/miniforge3/bin/conda shell.bash hook)"
-  conda activate conda-codec-env-test
+  conda activate "${CONDA_ENV:-conda-codec-env}"
 else
-  cd "$(dirname "$0")/../../.."
+  cd "$(dirname "$0")/../../../.."
 fi
 
 DATASET="${1:-${DATASET:-}}"

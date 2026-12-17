@@ -304,7 +304,7 @@ Detections are written to `results/downstream/pretrained/birdnet/raw/` and the m
 ### 5. Transfer-learned classifiers
 
 ```bash
-bash scripts/downstream/transfer_learned/run_transfer_learned.sh <anuraset|lemur|northeastern>
+bash scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh <anuraset|lemur|northeastern>
 ```
 
 For every condition this trains and evaluates the classifier under two scenarios:
@@ -375,7 +375,7 @@ embeddings from `results_dir`. Do not run embedding extraction or
 `create_temporal_split.py` through that link, since they write into it.
 
 ```bash
-QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/transfer_learned/run_transfer_learned.sh lemur
+QUICK=1 PAM_CONFIG=config.test.yaml bash scripts/downstream/transfer_learned/jobs/run_transfer_learned.sh lemur
 ```
 
 ## Contact
